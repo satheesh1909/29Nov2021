@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Translator App</title>
+    <style>
+      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Arial, "Apple Color Emoji", "Segoe UI Emoji"; margin: 24px; }
+      .row { display: flex; gap: 16px; align-items: center; }
+      textarea { width: 100%; height: 140px; }
+      select, button { padding: 8px; font-size: 14px; }
+      .container { max-width: 900px; margin: 0 auto; }
+      .card { border: 1px solid #e0e0e0; border-radius: 8px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+      .muted { color: #666; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Translator</h1>
+      <div class="card">
+        <div class="row">
+          <label for="sourceLang">From</label>
+          <select id="sourceLang">
+            <option value="auto" selected>Auto</option>
+          </select>
+          <label for="targetLang">To</label>
+          <select id="targetLang"></select>
+          <button id="swapBtn" title="Swap languages">⇄</button>
+        </div>
+        <div style="height: 12px"></div>
+        <div class="row">
+          <textarea id="inputText" placeholder="Type text to translate..."></textarea>
+        </div>
+        <div style="height: 12px"></div>
+        <div class="row">
+          <button id="translateBtn">Translate</button>
+          <span id="status" class="muted"></span>
+        </div>
+      </div>
+      <div style="height: 16px"></div>
+      <div class="card">
+        <h3>Result</h3>
+        <pre id="outputText" style="white-space: pre-wrap"></pre>
+      </div>
+      <p class="muted">Powered by LibreTranslate</p>
+    </div>
+
+    <script>
+      const sourceLang = document.getElementById('sourceLang');
+      const targetLang = document.getElementById('targetLang');
+      const inputText = document.getElementById('inputText');
+      const outputText = document.getElementById('outputText');
+      const translateBtn = document.getElementById('translateBtn');
+      const swapBtn = document.getElementById('swapBtn');
+      const statusEl = document.getElementById('status');
+
+      async function loadLanguages() {
+        try {
+          statusEl.textContent = 'Loading languages...';
+          const res = await fetch('/api/languages');
+          const langs = await res.json();
+          // Populate
+          targetLang.innerHTML = '';
+          for (const l of langs) {
+            const opt1 = document.createElement('option');
+            opt1.value = l.code;
+            opt1.textContent = `${l.name} (${l.code})`;
+            targetLang.appendChild(opt1);
+
+            const opt2 = document.createElement('option');
+            opt2.value = l.code;
+            opt2.textContent = `${l.name} (${l.code})`;
+            sourceLang.appendChild(opt2);
+          }
+          // Set sensible default target
+          const preferred = ['en', 'es', 'fr', 'de'];
+          const firstPreferred = preferred.find(code => [...targetLang.options].some(o => o.value === code));
+          targetLang.value = firstPreferred || targetLang.options[0]?.value;
+          statusEl.textContent = '';
+        } catch (e) {
+          statusEl.textContent = 'Failed to load languages';
+        }
+      }
+
+      async function doTranslate() {
+        const q = inputText.value.trim();
+        if (!q) {
+          outputText.textContent = '';
+          return;
+        }
+        const source = sourceLang.value || 'auto';
+        const target = targetLang.value;
+        if (!target) return;
+        statusEl.textContent = 'Translating...';
+        try {
+          const res = await fetch('/api/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ q, source, target, format: 'text' })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Request failed');
+          }
+          const data = await res.json();
+          outputText.textContent = data.translatedText || '';
+        } catch (e) {
+          outputText.textContent = 'Error: ' + e.message;
+        } finally {
+          statusEl.textContent = '';
+        }
+      }
+
+      translateBtn.addEventListener('click', doTranslate);
+      inputText.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') doTranslate();
+      });
+      swapBtn.addEventListener('click', () => {
+        const s = sourceLang.value;
+        sourceLang.value = targetLang.value;
+        targetLang.value = s === 'auto' ? targetLang.value : s;
+      });
+
+      loadLanguages();
+    </script>
+  </body>
+</html>
